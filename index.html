@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="description" content="Aplicativo de listas de compras compartilhadas">
+
+    <title>Shopping List</title>
+
+    <link rel="manifest" href="./manifest.json">
+    <link rel="stylesheet" href="./style.css">
+    <link rel="icon" href="./icons/icon-192.png">
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <!-- <span class="brand-icon">🛒</span> -->
+            <img class="brand-icon" src="./icons/icon-192.png" alt="Icon Shopping List">
+            <span>Shopping List</span>
+        </div>
+
+        <div id="user-area"></div>
+    </header>
+
+    <main id="app">
+        <section id="login-screen" class="login-screen">
+            <h1>Suas compras organizadas</h1>
+            <p>Crie listas, organize produtos e compartilhe com outras pessoas.</p>
+            <button id="login-button" class="primary-button">
+                Entrar com Google
+            </button>
+        </section>
+
+        <section id="main-screen" class="hidden">
+            <nav class="tabs">
+                <button class="tab active" data-tab="lists">Minhas listas</button>
+                <button class="tab" data-tab="products">Meus produtos</button>
+                <button class="tab" data-tab="invites">Convites</button>
+            </nav>
+
+            <section id="lists-tab" class="tab-content">
+                <div class="section-heading">
+                    <h2>Minhas listas</h2>
+                    <button id="new-list-button" class="primary-button">+ Nova lista</button>
+                </div>
+                <div id="lists-container"></div>
+            </section>
+
+            <section id="products-tab" class="tab-content hidden">
+                <div class="section-heading">
+                    <h2>Meu catálogo</h2>
+                    <button id="new-product-button" class="primary-button">+ Produto</button>
+                </div>
+                <div id="products-container"></div>
+            </section>
+
+            <section id="invites-tab" class="tab-content hidden">
+                <h2>Convites recebidos</h2>
+                <div id="invites-container"></div>
+            </section>
+        </section>
+
+        <section id="list-screen" class="hidden">
+            <div class="section-heading">
+                <div>
+                    <button id="back-button" class="secondary-button">← Voltar</button>
+                    <h2 id="list-title"></h2>
+                </div>
+                <div class="heading-actions">
+                    <button id="refresh-list-button" class="secondary-button">Atualizar</button>
+                    <button id="share-list-button" class="secondary-button">Compartilhar</button>
+                </div>
+            </div>
+
+            <div id="list-permission" class="muted"></div>
+
+            <div class="add-item-panel">
+                <h3>Adicionar item</h3>
+
+                <label for="catalog-product">Produto do catálogo</label>
+                <select id="catalog-product">
+                    <option value="">Escolha um produto (opcional)</option>
+                </select>
+
+                <div class="form-grid">
+                    <div>
+                        <label for="item-name">Nome do item</label>
+                        <input id="item-name" placeholder="Ex.: Arroz">
+                    </div>
+                    <div>
+                        <label for="item-quantity">Quantidade</label>
+                        <input id="item-quantity" placeholder="Ex.: 2">
+                    </div>
+                    <div>
+                        <label for="item-unit">Unidade</label>
+                        <select id="item-unit">
+                            <option>unidade</option>
+                            <option>kg</option>
+                            <option>g</option>
+                            <option>litro</option>
+                            <option>ml</option>
+                            <option>metro</option>
+                            <option>cm</option>
+                            <option>pacote</option>
+                            <option>caixa</option>
+                            <option>dúzia</option>
+                            <option>unidade personalizada</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label for="item-observation">Observação</label>
+                <input id="item-observation" placeholder="Marca, detalhe ou observação">
+
+                <button id="add-item-button" class="primary-button">Adicionar à lista</button>
+            </div>
+
+            <div class="items-heading">
+                <h3>Itens da lista</h3>
+                <span id="items-count" class="muted"></span>
+                <button id="finish-shopping-button" class="primary-button">
+                    Finalizar compras
+                </button>
+            </div>
+
+
+            <div id="items-container"></div>
+        </section>
+    </main>
+
+    <dialog id="generic-dialog">
+        <form id="dialog-form" method="dialog">
+            <h2 id="dialog-title"></h2>
+            <div id="dialog-content"></div>
+            <div class="dialog-actions">
+                <button type="button" id="dialog-cancel" class="secondary-button">Cancelar</button>
+                <button type="submit" id="dialog-confirm" class="primary-button">Salvar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status"></div>
+
+    <script type="module" src="./app.js"></script>
+</body>
+
+</html>
