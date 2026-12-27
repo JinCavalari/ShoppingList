@@ -378,6 +378,70 @@ dialog h2 {
     opacity: 1;
 }
 
+.members-section {
+    margin: 24px 0;
+    padding: 16px;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.members-section h3 {
+    margin-top: 0;
+    margin-bottom: 12px;
+}
+
+.member-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.member-card:last-child {
+    border-bottom: none;
+}
+
+.member-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.member-info span {
+    color: #6b7280;
+    font-size: 0.9rem;
+}
+
+.member-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.member-actions select {
+    max-width: 150px;
+}
+
+#leave-list-button {
+    background: #f87171;
+    color: white;
+}
+
+#share-list-button {
+    background: #22c55e;
+    color: white;
+}
+
+#install-button {
+    white-space: nowrap;
+    margin-left: 8px;
+}
+
 @media (max-width: 650px) {
     main {
         margin-top: 18px;
@@ -418,5 +482,15 @@ dialog h2 {
     .card {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .member-card {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .member-actions {
+        width: 100%;
+        flex-wrap: wrap;
     }
 }

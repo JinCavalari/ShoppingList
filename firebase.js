@@ -115,9 +115,10 @@ export async function deleteProduct(uid, productId) {
 // LISTAS
 // --------------------------------------------------
 
-export async function createList(uid, name) {
+export async function createList(uid, name, ownerEmail) {
     return addDoc(collection(db, "lists"), {
         ownerId: uid,
+        ownerEmail: (ownerEmail || "").toLowerCase(),
         name: name.trim(),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
@@ -205,6 +206,33 @@ export async function getList(listId) {
 // MEMBROS E PERMISSÕES
 // --------------------------------------------------
 
+export async function updateListOwnerEmail(listId, email) {
+    return updateDoc(doc(db, "lists", listId), {
+        ownerEmail: email.toLowerCase()
+    });
+}
+
+export async function leaveList(listId) {
+    const user = auth.currentUser;
+
+    if (!user) {
+        throw new Error("Usuário não autenticado.");
+    }
+
+    const listRef = doc(db, "lists", listId);
+    const listSnapshot = await getDoc(listRef);
+
+    if (!listSnapshot.exists()) {
+        throw new Error("Lista não encontrada.");
+    }
+
+    if (listSnapshot.data().ownerId === user.uid) {
+        throw new Error("O proprietário não pode sair da própria lista.");
+    }
+
+    await deleteDoc(doc(db, "lists", listId, "members", user.uid));
+}
+
 export function watchMemberships(uid, callback, onError = console.error) {
     const q = query(
         collectionGroup(db, "members"),
@@ -224,16 +252,20 @@ export function watchMemberships(uid, callback, onError = console.error) {
     );
 }
 
-export function watchMembers(listId, callback) {
-    return onSnapshot(listMembers(listId), snapshot => {
-        callback(snapshot.docs.map(d => ({
-            id: d.id,
-            ...d.data()
-        })));
-    });
+export function watchMembers(listId, callback, onError = console.error) {
+    return onSnapshot(
+        listMembers(listId),
+        snapshot => {
+            callback(snapshot.docs.map(d => ({
+                id: d.id,
+                ...d.data()
+            })));
+        },
+        error => onError(error)
+    );
 }
 
-export async function inviteByEmail(listId, ownerId, email, role) {
+export async function inviteByEmail(listId, ownerId, email, role, ownerEmail) {
     const normalizedEmail = email.trim().toLowerCase();
 
     if (!normalizedEmail || !normalizedEmail.includes("@")) {
@@ -244,11 +276,20 @@ export async function inviteByEmail(listId, ownerId, email, role) {
         throw new Error("Permissão inválida.");
     }
 
+    const listSnapshot = await getDoc(doc(db, "lists", listId));
+
+    if (!listSnapshot.exists()) {
+        throw new Error("Lista não encontrada.");
+    }
+
+    const listData = listSnapshot.data();
     const inviteRef = doc(collection(db, "listInvites"));
 
     await setDoc(inviteRef, {
         listId,
+        listName: listData.name || "Lista sem nome",
         ownerId,
+        ownerEmail: (ownerEmail || listData.ownerEmail || "").toLowerCase(),
         email: normalizedEmail,
         role,
         status: "pending",
@@ -317,6 +358,34 @@ export async function acceptInvite(inviteId, user) {
             status: "accepted",
             acceptedBy: user.uid,
             acceptedAt: serverTimestamp()
+        });
+    });
+}
+
+export async function rejectInvite(inviteId, user) {
+    const inviteRef = doc(db, "listInvites", inviteId);
+
+    await runTransaction(db, async transaction => {
+        const inviteSnap = await transaction.get(inviteRef);
+
+        if (!inviteSnap.exists()) {
+            throw new Error("Convite não encontrado.");
+        }
+
+        const invite = inviteSnap.data();
+
+        if (invite.status !== "pending") {
+            throw new Error("Este convite não está mais disponível.");
+        }
+
+        if (invite.email.toLowerCase() !== user.email.toLowerCase()) {
+            throw new Error("Este convite pertence a outro e-mail.");
+        }
+
+        transaction.update(inviteRef, {
+            status: "rejected",
+            rejectedBy: user.uid,
+            rejectedAt: serverTimestamp()
         });
     });
 }

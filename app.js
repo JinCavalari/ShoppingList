@@ -12,6 +12,10 @@ import {
     watchMyLists,
     getList,
     inviteByEmail,
+    watchMembers,
+    changeMemberRole,
+    removeMember,
+    rejectInvite,
     watchMyInvites,
     acceptInvite,
     addListItem,
@@ -19,6 +23,7 @@ import {
     watchItemStatuses,
     changeItemStatus,
     saveListItem,
+    leaveList,
     removeListItem
 } from "./firebase.js";
 
@@ -36,6 +41,7 @@ let stopLists = null;
 let stopProducts = null;
 let stopInvites = null;
 let stopStatuses = null;
+let stopMembers = null;
 
 let dialogAction = null;
 
@@ -119,10 +125,16 @@ observeAuth(user => {
     $("main-screen").classList.remove("hidden");
 
     $("user-area").innerHTML = `
-    <img src="${escapeAttribute(user.photoURL || "")}" alt="">
-    <span>${escapeHTML(user.displayName || user.email)}</span>
-    <button id="logout-button" class="secondary-button">Sair</button>
-  `;
+        <button id="install-button" class="primary-button hidden">
+            ↓ Instalar aplicativo
+        </button>
+
+        <img src="${escapeAttribute(user.photoURL || "")}" alt="">
+        <span>${escapeHTML(user.displayName || user.email)}</span>
+        <button id="logout-button" class="secondary-button">Sair</button>
+    `;
+
+    updateInstallButton();
 
     startListeners();
 });
@@ -154,7 +166,9 @@ function stopAllListeners() {
     stopProducts?.();
     stopInvites?.();
     stopStatuses?.();
+    stopMembers?.();
 
+    stopMembers = null;
     stopLists = null;
     stopProducts = null;
     stopInvites = null;
@@ -230,7 +244,7 @@ $("new-list-button").addEventListener("click", () => {
             const name = form.get("name").trim();
             if (!name) return;
 
-            await createList(currentUser.uid, name);
+            await createList(currentUser.uid, name, currentUser.email);
             toast("Lista criada.");
         }
     );
@@ -274,13 +288,37 @@ async function openList(listId) {
 
         currentList = await getList(listId);
 
+        if (currentUser.uid === currentList.ownerId && !currentList.ownerEmail) {
+            const { updateListOwnerEmail } = await import("./firebase.js");
+
+            await updateListOwnerEmail(currentList.id, currentUser.email);
+
+            currentList.ownerEmail = currentUser.email.toLowerCase();
+
+            console.log("E-mail do proprietário atualizado:", currentList.ownerEmail);
+        }
+
         if (!currentList) {
             throw new Error("Não foi possível carregar os dados da lista.");
         }
 
         console.log("2. Dados da lista:", currentList);
 
+        console.log("E-mail do proprietário:", currentList.ownerEmail);
+        console.log("ID do proprietário:", currentList.ownerId);
+        console.log("Usuário atual:", currentUser.uid);
+
         currentRole = list.role || "owner";
+
+        stopMembers?.();
+
+        stopMembers = watchMembers(
+            listId,
+            members => {
+                renderMembers(members);
+            },
+            error => console.error("ERRO AO CARREGAR INTEGRANTES:", error)
+        );
 
         $("list-title").textContent = currentList.name || "Lista sem nome";
 
@@ -292,6 +330,10 @@ async function openList(listId) {
         $("share-list-button").classList.toggle(
             "hidden",
             currentRole !== "owner"
+        );
+        $("leave-list-button").classList.toggle(
+            "hidden",
+            currentRole === "owner"
         );
 
         $("add-item-button").disabled = currentRole === "viewer";
@@ -331,7 +373,12 @@ async function refreshItems() {
 $("back-button").addEventListener("click", () => {
     stopStatuses?.();
     stopStatuses = null;
+
+    stopMembers?.();
+    stopMembers = null;
+
     currentList = null;
+
     $("list-screen").classList.add("hidden");
     $("main-screen").classList.remove("hidden");
 });
@@ -340,6 +387,44 @@ $("refresh-list-button").addEventListener("click", async () => {
     try {
         await refreshItems();
         toast("Lista atualizada.");
+    } catch (error) {
+        showError(error);
+    }
+});
+
+// --------------------------------------------------
+// SAIR DA LISTA COMPARTILHADA
+// --------------------------------------------------
+
+$("leave-list-button").addEventListener("click", async () => {
+    if (!currentList || currentRole === "owner") return;
+
+    const confirmed = confirm(
+        `Deseja realmente sair da lista "${currentList.name}"?\n\nVocê perderá acesso a esta lista.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+        const listId = currentList.id;
+
+        await leaveList(listId);
+
+        stopStatuses?.();
+        stopStatuses = null;
+
+        stopMembers?.();
+        stopMembers = null;
+
+        currentList = null;
+        currentRole = null;
+        items = [];
+        statuses = {};
+
+        $("list-screen").classList.add("hidden");
+        $("main-screen").classList.remove("hidden");
+
+        toast("Você saiu da lista compartilhada.");
     } catch (error) {
         showError(error);
     }
@@ -690,6 +775,98 @@ $("finish-shopping-button").addEventListener("click", async () => {
     }
 });
 
+function renderMembers(members) {
+    const container = $("members-container");
+    if (!container || !currentList) return;
+
+    const owner = {
+        id: currentList.ownerId,
+        uid: currentList.ownerId,
+        email: currentList.ownerEmail ||
+            (currentUser.uid === currentList.ownerId ? currentUser.email : "") ||
+            "E-mail não disponível",
+        role: "owner"
+    };
+
+    const allMembers = [
+        owner,
+        ...members.filter(member => member.uid !== currentList.ownerId)
+    ];
+
+    container.innerHTML = allMembers.map(member => {
+        const isOwner = member.role === "owner";
+
+        const roleName = isOwner
+            ? "Proprietário"
+            : member.role === "editor"
+                ? "Pode editar"
+                : "Somente visualização";
+
+        return `
+            <article class="member-card">
+                <div class="member-info">
+                    <strong>${escapeHTML(member.email || "E-mail não disponível")}</strong>
+                    <span>${roleName}</span>
+                </div>
+
+                ${currentRole === "owner" && !isOwner ? `
+                    <div class="member-actions">
+                        <select data-member-role="${escapeAttribute(member.id)}">
+                            <option value="viewer" ${member.role === "viewer" ? "selected" : ""}>
+                                Visualizador
+                            </option>
+                            <option value="editor" ${member.role === "editor" ? "selected" : ""}>
+                                Editor
+                            </option>
+                        </select>
+
+                        <button
+                            class="danger-button"
+                            data-remove-member="${escapeAttribute(member.id)}">
+                            Remover
+                        </button>
+                    </div>
+                ` : ""}
+            </article>
+        `;
+    }).join("");
+}
+
+$("members-container").addEventListener("change", async event => {
+    const select = event.target.closest("[data-member-role]");
+    if (!select || currentRole !== "owner") return;
+
+    try {
+        await changeMemberRole(
+            currentList.id,
+            select.dataset.memberRole,
+            select.value
+        );
+
+        toast("Permissão atualizada.");
+    } catch (error) {
+        showError(error);
+    }
+});
+
+$("members-container").addEventListener("click", async event => {
+    const button = event.target.closest("[data-remove-member]");
+    if (!button || currentRole !== "owner") return;
+
+    if (!confirm("Deseja remover este integrante da lista?")) return;
+
+    try {
+        await removeMember(
+            currentList.id,
+            button.dataset.removeMember
+        );
+
+        toast("Integrante removido.");
+    } catch (error) {
+        showError(error);
+    }
+});
+
 // --------------------------------------------------
 // COMPARTILHAMENTO
 // --------------------------------------------------
@@ -716,7 +893,8 @@ $("share-list-button").addEventListener("click", () => {
                 currentList.id,
                 currentUser.uid,
                 form.get("email"),
-                form.get("role")
+                form.get("role"),
+                currentUser.email
             );
 
             toast("Convite criado.");
@@ -732,31 +910,141 @@ function renderInvites(invites) {
     const container = $("invites-container");
 
     if (!invites.length) {
-        container.innerHTML = `<div class="empty-state">Você não tem convites pendentes.</div>`;
+        container.innerHTML = `
+            <div class="empty-state">
+                Você não tem convites pendentes.
+            </div>
+        `;
         return;
     }
 
     container.innerHTML = invites.map(invite => `
-    <article class="card">
-      <div>
-        <h3>Convite para uma lista</h3>
-        <p>Permissão: ${invite.role === "editor" ? "Editar" : "Visualizar"}</p>
-      </div>
-      <button class="primary-button" data-accept-invite="${escapeAttribute(invite.id)}">Aceitar</button>
-    </article>
-  `).join("");
+        <article class="card">
+            <div>
+                <h3>${escapeHTML(invite.listName || "Lista sem nome")}</h3>
+                <p>
+                    Proprietário: ${escapeHTML(invite.ownerEmail || "E-mail não disponível")}
+                </p>
+                <p>
+                    Permissão:
+                    ${invite.role === "editor" ? "Editar" : "Visualizar"}
+                </p>
+            </div>
+
+            <div class="card-actions">
+                <button
+                    class="primary-button"
+                    data-accept-invite="${escapeAttribute(invite.id)}">
+                    Aceitar
+                </button>
+
+                <button
+                    class="danger-button"
+                    data-reject-invite="${escapeAttribute(invite.id)}">
+                    Recusar
+                </button>
+            </div>
+        </article>
+    `).join("");
 }
 
 $("invites-container").addEventListener("click", async event => {
-    const button = event.target.closest("[data-accept-invite]");
-    if (!button) return;
+    const acceptButton = event.target.closest("[data-accept-invite]");
+    const rejectButton = event.target.closest("[data-reject-invite]");
 
     try {
-        await acceptInvite(button.dataset.acceptInvite, currentUser);
-        toast("Convite aceito.");
+        if (acceptButton) {
+            await acceptInvite(
+                acceptButton.dataset.acceptInvite,
+                currentUser
+            );
+
+            toast("Convite aceito.");
+        }
+
+        if (rejectButton) {
+            if (!confirm("Deseja recusar este convite?")) return;
+
+            await rejectInvite(
+                rejectButton.dataset.rejectInvite,
+                currentUser
+            );
+
+            toast("Convite recusado.");
+        }
     } catch (error) {
         showError(error);
     }
+});
+
+// --------------------------------------------------
+// INSTALAÇÃO DO PWA
+// --------------------------------------------------
+
+let deferredInstallPrompt = null;
+let pwaInstallAvailable = false;
+
+function updateInstallButton() {
+    const button = $("install-button");
+
+    if (!button) return;
+
+    button.classList.toggle(
+        "hidden",
+        !pwaInstallAvailable
+    );
+}
+
+// Detecta se o navegador permite instalação
+window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+
+    deferredInstallPrompt = event;
+    pwaInstallAvailable = true;
+
+    updateInstallButton();
+
+    console.log("PWA disponível para instalação.");
+});
+
+// Clique no botão
+$("user-area").addEventListener("click", async event => {
+    const button = event.target.closest("#install-button");
+
+    if (!button) return;
+
+    if (!deferredInstallPrompt) {
+        toast("A instalação não está disponível neste navegador.");
+        return;
+    }
+
+    try {
+        deferredInstallPrompt.prompt();
+
+        const choice = await deferredInstallPrompt.userChoice;
+
+        if (choice.outcome === "accepted") {
+            toast("Aplicativo instalado!");
+        }
+
+        deferredInstallPrompt = null;
+        pwaInstallAvailable = false;
+
+        updateInstallButton();
+
+    } catch (error) {
+        console.error("Erro ao instalar PWA:", error);
+    }
+});
+
+// Instalação concluída
+window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    pwaInstallAvailable = false;
+
+    updateInstallButton();
+
+    toast("Aplicativo instalado com sucesso!");
 });
 
 // --------------------------------------------------
