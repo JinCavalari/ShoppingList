@@ -1,5 +1,5 @@
 
-const CACHE = "shopping-list-v1.0.4";
+const CACHE = "shopping-list-v1.0.5";
 const CACHE_PREFIX = "shopping-list-";
 
 const FILES = [

@@ -977,6 +977,32 @@ $("invites-container").addEventListener("click", async event => {
 });
 
 // --------------------------------------------------
+// HISTÓRICO DE NAVEGAÇÃO
+// --------------------------------------------------
+
+function showMainScreen() {
+    stopStatuses?.();
+    stopStatuses = null;
+
+    stopMembers?.();
+    stopMembers = null;
+
+    currentList = null;
+    currentRole = null;
+    items = [];
+    statuses = {};
+
+    $("list-screen").classList.add("hidden");
+    $("main-screen").classList.remove("hidden");
+}
+
+window.addEventListener("popstate", () => {
+    if (!$("list-screen").classList.contains("hidden")) {
+        showMainScreen();
+    }
+});
+
+// --------------------------------------------------
 // INSTALAÇÃO DO PWA
 // --------------------------------------------------
 
