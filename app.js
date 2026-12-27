@@ -355,6 +355,12 @@ async function openList(listId) {
         $("main-screen").classList.add("hidden");
         $("list-screen").classList.remove("hidden");
 
+        history.pushState(
+            { screen: "list", listId },
+            "",
+            `#lista-${encodeURIComponent(listId)}`
+        );
+
         console.log("6. Tela da lista aberta!");
 
     } catch (error) {
@@ -371,16 +377,9 @@ async function refreshItems() {
 }
 
 $("back-button").addEventListener("click", () => {
-    stopStatuses?.();
-    stopStatuses = null;
-
-    stopMembers?.();
-    stopMembers = null;
-
-    currentList = null;
-
-    $("list-screen").classList.add("hidden");
-    $("main-screen").classList.remove("hidden");
+    if (!$("list-screen").classList.contains("hidden")) {
+        history.back();
+    }
 });
 
 $("refresh-list-button").addEventListener("click", async () => {

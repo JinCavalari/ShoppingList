@@ -1,7 +1,7 @@
 {
     "id": "/",
-    "name": "Lista de Compras",
-    "short_name": "Compras",
+    "name": "Shopping List",
+    "short_name": "Shopping List",
     "description": "Organize e compartilhe suas listas de compras.",
     "start_url": "./index.html",
     "scope": "./",
